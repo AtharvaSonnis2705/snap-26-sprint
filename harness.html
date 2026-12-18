@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><base href="/app/">
+<script>
+// TEST ONLY: fake claude.ai runtime. ?u=<uid>&w=0 (no write) &ai=0 (no sample)
+(() => {
+  const P = new URLSearchParams(location.search), uid = P.get('u') || 'U1', canW = P.get('w') !== '0', ai = P.get('ai') !== '0';
+  const load = () => JSON.parse(localStorage.getItem('fakedb') || '{}'), save = d => localStorage.setItem('fakedb', JSON.stringify(d));
+  const visible = p => !p.startsWith('data/users/') || p.startsWith('data/users/' + uid + '/');
+  const snap = (p, v) => ({ id: p.split('/').pop(), exists: v !== undefined, data: () => v, metadata: { fromCache: false } });
+  const err = () => Object.assign(new Error('invalid_argument'), { code: 'invalid_argument' });
+  const db = {
+    doc(p) { if (p.split('/').length % 2) throw new TypeError('odd doc ' + p); return {
+      path: p, async get() { const d = load(); return snap(p, visible(p) ? d[p] : undefined); },
+      async set(v) { if (!canW || !visible(p)) throw err(); const d = load(); d[p] = JSON.parse(JSON.stringify(v)); save(d); } }; },
+    collection(c) { if (!(c.split('/').length % 2)) throw new TypeError('even coll ' + c); return {
+      async get() { const d = load(), n = c.split('/').length + 1; const docs = Object.keys(d).filter(k => k.startsWith(c + '/') && k.split('/').length === n && visible(k)).map(k => snap(k, d[k])); return { docs, size: docs.length, empty: !docs.length }; } }; }
+  };
+  window.__prompts = [];
+  const sample = async () => ({ text: 'fake reply' });
+  sample.json = async (prompt) => {
+    await new Promise(r => setTimeout(r, 30));
+    if (prompt.startsWith('Solve each')) {
+      const qs = JSON.parse(prompt.match(/Questions: (\[.*\])\n/s)[1]);
+      return { answers: qs.map(q => ({ i: q.i, answer: q.o.findIndex(o => o.startsWith('RIGHT')), confidence: 'high' })) };
+    }
+    window.__prompts.push(prompt.match(/DIFFICULTY.*/)[0]);
+    const chs = [...prompt.match(/exact counts: (.*)\./)[1].matchAll(/([^;]+?) x(\d+)/g)].map(m => [m[1].trim(), +m[2]]);
+    const items = []; let k = 0;
+    for (const [ch, n] of chs) for (let i = 0; i < n; i++) items.push({ ch, diff: 'H', t: 60, q: `Fake ${ch} question ${++k} ${Math.random().toString(36).slice(2,6)}`, o: ['RIGHT ' + k, 'wrong a' + k, 'wrong b' + k, 'wrong c' + k], a: 0, h: ['n', 'm', 's'], trick: 't', trap: 'x' });
+    return { items };
+  };
+  const user = { id: async () => uid, can: async () => canW };
+  const caps = { db, user, sample: ai ? sample : null, downloads: null };
+  window.claude = { use: async n => caps[n] ?? null };
+})();
+</script>
+<link rel="stylesheet" href="data:text/css,">
+</head><body><div id="app">harness</div>
+<script>
+// pull styles from the real page so the harness looks the same
+fetch('index.html').then(r => r.text()).then(h => { const m = h.match(/<style>([\s\S]*?)<\/style>/); const s = document.createElement('style'); s.textContent = m[1]; document.head.append(s); });
+</script>
+<script src="app.js"></script>
+</body></html>
